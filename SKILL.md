@@ -7,6 +7,8 @@ description: Publish thoughts (碎碎念) and blog posts (文章) to bryantchen.
 
 Publish content to bryantchen.cc via GitHub API. Vercel auto-deploys on push (~30s).
 
+**Default behavior: bilingual publishing.** When user writes in Chinese, auto-generate and publish the English version. When user writes in English, auto-generate and publish the Chinese version. Always publish both `content/zh/` and `content/en/` unless user explicitly says only one language.
+
 ## Configuration
 
 Read `config.json` (next to this SKILL.md) for repo, branch, default locale, and site URL.
@@ -18,7 +20,7 @@ Read `config.json` (next to this SKILL.md) for repo, branch, default locale, and
 Short content, no title. A few sentences.
 
 - File path: `content/{locale}/thoughts/YYYY-MM-DD-{slug}.md`
-- Slug: 2-4 English words, kebab-case, derived from content
+- Slug: 2-4 English words, kebab-case, derived from content. **Both locales use the same slug.**
 - Frontmatter:
 
 ```yaml
@@ -34,7 +36,7 @@ Content body here.
 Long-form article with title.
 
 - File path: `content/{locale}/posts/{slug}.mdx`
-- Slug: kebab-case from title
+- Slug: kebab-case from title (English). **Both locales use the same slug.**
 - Frontmatter:
 
 ```yaml
@@ -48,51 +50,76 @@ draft: false          # set true if user says 草稿/draft
 Post body in Markdown/MDX...
 ```
 
+- **Do NOT include a `# Title` heading in the post body.** The frontmatter `title` is rendered as the page title automatically. Use `##` as the highest heading level in the body.
+
 ## Intent Detection
 
 1. **Thought vs Post**: Short content (under ~300 chars) with no explicit title → Thought. Long content or explicit title/description → Post. User keywords: "碎碎念/想法/thought" → Thought, "文章/博客/post/article" → Post.
-2. **Language**: Match the content body language. Chinese → `zh`, English → `en`. User can override: "发到英文站", "publish in Chinese". Default: `zh`.
-3. **Bilingual**: If user asks for both languages, create two files (one per locale). Offer to translate if only one language provided.
+2. **Language**: Detect source language from content body. Chinese → source is `zh`. English → source is `en`.
+3. **Bilingual (DEFAULT)**: Always publish both zh and en versions. Translate the content naturally — not word-for-word, but convey the same meaning and tone. User can opt out with: "只发中文", "只发英文", "don't translate".
+
+## Translation Guidelines
+
+- Preserve the author's personal voice and tone
+- Keep proper nouns, product names, and technical terms as-is (e.g., "ClawPuter", "OpenClaw", "Claude Code")
+- Keep URLs, code blocks, and Markdown formatting unchanged
+- For posts: translate `title` and `description` in frontmatter too
+- For thoughts: translate the body text naturally
+- Tags stay in the same language (usually English)
 
 ## Workflow
 
 ### Step 1: Confirm content
 
-Preview the full file content (frontmatter + body) to the user before publishing. Show:
+Preview the original content to the user. Show:
 - Content type (碎碎念 / 文章)
-- Target locale (zh / en)
-- File path
-- Full content preview
+- File paths for both locales
+- Original content preview
 
-Ask: "确认发布？" / "Publish?"
+Ask: "确认发布中英双语版本？" / "Publish bilingual?"
+
+Do NOT show the full translation preview unless user asks — keep confirmation fast.
 
 ### Step 2: Check for duplicates
 
 ```bash
 bash scripts/list_content.sh --repo REPO --type thoughts --locale zh
+bash scripts/list_content.sh --repo REPO --type thoughts --locale en
 ```
 
-Verify the slug doesn't collide with existing files. If collision, append a suffix or ask user.
+Verify the slug doesn't collide with existing files in either locale.
 
-### Step 3: Publish
+### Step 3: Publish both versions
+
+Publish the original language first, then the translated version:
 
 ```bash
+# Original (Chinese)
 bash scripts/publish.sh \
   --repo "REPO" \
   --path "content/zh/thoughts/2026-03-22-slug.md" \
-  --content "FULL_FILE_CONTENT_HERE" \
-  --message "new thought: slug"
+  --content "CHINESE_CONTENT" \
+  --message "new thought: slug (zh)"
+
+# Translation (English)
+bash scripts/publish.sh \
+  --repo "REPO" \
+  --path "content/en/thoughts/2026-03-22-slug.md" \
+  --content "ENGLISH_CONTENT" \
+  --message "new thought: slug (en)"
 ```
 
 Commit message format:
-- Thoughts: `new thought: {slug}`
-- Posts: `new post: {title}`
+- Thoughts: `new thought: {slug} ({locale})`
+- Posts: `new post: {title} ({locale})`
 
 ### Step 4: Confirm
 
-After successful publish, reply with:
-- Commit hash (short)
-- Expected URL: `{site_url}/{locale}/thoughts` or `{site_url}/{locale}/posts/{slug}`
+After both versions are published, reply with:
+- Commit hashes (short)
+- URLs for both languages:
+  - `{site_url}/zh/thoughts` and `{site_url}/en/thoughts`
+  - or `{site_url}/zh/posts/{slug}` and `{site_url}/en/posts/{slug}`
 - Note: "Vercel 约 30 秒后部署完成"
 
 ## Commands Reference
@@ -108,14 +135,14 @@ date: \"2026-03-22\"
 tags: [\"life\"]
 ---
 Content here." \
-  --message "new thought: some-slug"
+  --message "new thought: some-slug (zh)"
 ```
 
 ### List existing content
 
 ```bash
 bash scripts/list_content.sh --repo "bryant24hao/bryantchen.cc" --type thoughts --locale zh
-bash scripts/list_content.sh --repo "bryant24hao/bryantchen.cc" --type posts --locale zh
+bash scripts/list_content.sh --repo "bryant24hao/bryantchen.cc" --type posts --locale en
 ```
 
 ## Privacy Check (MANDATORY)
@@ -136,45 +163,64 @@ If found, warn the user and do NOT publish until cleaned.
 | `gh` not authenticated | Tell user to run `gh auth login` |
 | Network failure | Retry once, then report error |
 | Empty content | Ask user to provide content |
+| Translation publish fails | Report error but confirm original was published |
 
 ## Examples
 
-### Quick thought via IM
+### Quick thought (auto bilingual)
 
 ```
 User: 今天试了一下用 OpenClaw 发博客，体验非常丝滑
 
-Agent: 准备发一条碎碎念到中文站：
+Agent: 准备发一条碎碎念（中英双语）：
 
-       文件：content/zh/thoughts/2026-03-22-openclaw-blog-publishing.md
-       ---
-       date: "2026-03-22"
-       tags: ["building"]
-       ---
+       📄 content/zh/thoughts/2026-03-22-openclaw-blog-publishing.md
+       📄 content/en/thoughts/2026-03-22-openclaw-blog-publishing.md
+
+       中文内容：
        今天试了一下用 OpenClaw 发博客，体验非常丝滑
 
        确认发布？
 
 User: 发
 
-Agent: ✅ 已发布！(commit: a1b2c3d)
-       约 30 秒后可查看：https://bryantchen.cc/zh/thoughts
+Agent: [publishes zh version]
+       [translates and publishes en version]
+
+       ✅ 双语发布完成！
+       🇨🇳 https://bryantchen.cc/zh/thoughts
+       🇺🇸 https://bryantchen.cc/en/thoughts
+       Vercel 约 30 秒后部署完成
 ```
 
-### Blog post
+### Blog post (auto bilingual)
 
 ```
 User: 写篇文章，标题"我的独立开发第一个月"
 
 Agent: [helps draft content, iterates with user]
 
-       准备发布文章到中文站：
-       文件：content/zh/posts/my-first-month-indie.mdx
-       [shows full preview]
+       准备发布文章（中英双语）：
+       📄 content/zh/posts/my-first-month-indie.mdx
+       📄 content/en/posts/my-first-month-indie.mdx
        确认发布？
 
-User: 先存草稿
+User: 确认
 
-Agent: ✅ 已保存为草稿 (draft: true)，不会显示在网站上。
-       准备正式发布时告诉我。
+Agent: [publishes zh, translates, publishes en]
+
+       ✅ 双语发布完成！
+       🇨🇳 https://bryantchen.cc/zh/posts/my-first-month-indie
+       🇺🇸 https://bryantchen.cc/en/posts/my-first-month-indie
+       Vercel 约 30 秒后部署完成
+```
+
+### Chinese only (opt out of translation)
+
+```
+User: 发个碎碎念，只发中文：今天好累
+
+Agent: [publishes zh only]
+       ✅ 已发布！
+       🇨🇳 https://bryantchen.cc/zh/thoughts
 ```
