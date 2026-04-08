@@ -5,7 +5,7 @@ description: Publish thoughts (碎碎念) and blog posts (文章) to bryantchen.
 
 # blog-publisher
 
-Publish content to bryantchen.cc via GitHub API. Vercel auto-deploys on push (~30s).
+Publish content to bryantchen.cc via GitHub API. Cloudflare Pages auto-deploys on push (~30s).
 
 **Default behavior: bilingual publishing.** When user writes in Chinese, auto-generate and publish the English version. When user writes in English, auto-generate and publish the Chinese version. Always publish both `content/zh/` and `content/en/` unless user explicitly says only one language.
 
@@ -25,11 +25,13 @@ Short content, no title. A few sentences.
 
 ```yaml
 ---
-date: "YYYY-MM-DD"
+date: "YYYY-MM-DDTHH:mm:00"
 tags: ["tag1"]       # optional, infer from content or ask
 ---
 Content body here.
 ```
+
+- **Date must include time** (e.g., `"2026-04-08T14:30:00"`), use current time when publishing.
 
 ### Post (文章)
 
@@ -42,7 +44,7 @@ Long-form article with title.
 ```yaml
 ---
 title: "文章标题"
-date: "YYYY-MM-DD"
+date: "YYYY-MM-DDTHH:mm:00"
 description: "一句话摘要"
 tags: ["tag1"]
 draft: false          # set true if user says 草稿/draft
@@ -50,13 +52,54 @@ draft: false          # set true if user says 草稿/draft
 Post body in Markdown/MDX...
 ```
 
+- **Date must include time** (e.g., `"2026-04-08T14:30:00"`), use current time when publishing.
+
 - **Do NOT include a `# Title` heading in the post body.** The frontmatter `title` is rendered as the page title automatically. Use `##` as the highest heading level in the body.
+
+## Images
+
+Images are hosted on a separate repo and served via `img.bryantchen.cc`.
+
+- **Image hosting repo**: `bryant24hao/image-hosting`
+- **Image path in repo**: `blog/{filename}`
+- **Image URL in content**: `https://img.bryantchen.cc/blog/{filename}`
+
+### Publishing content with images
+
+If the user provides an image (file path, screenshot, or URL):
+
+1. Upload the image to `bryant24hao/image-hosting` at `blog/{filename}` using the publish script
+2. Reference it in the markdown as `![alt](https://img.bryantchen.cc/blog/{filename})`
+
+```bash
+# Upload image (base64 encode the binary file)
+CONTENT_B64=$(base64 < /path/to/image.jpg)
+gh api "repos/bryant24hao/image-hosting/contents/blog/2026-04-08-example.jpg" \
+  -X PUT --input - <<< $(jq -n \
+    --arg message "add blog image" \
+    --arg content "$CONTENT_B64" \
+    '{message: $message, content: $content}')
+```
+
+Then in the thought/post markdown:
+```markdown
+![description](https://img.bryantchen.cc/blog/2026-04-08-example.jpg)
+```
+
+**Naming convention**: `YYYY-MM-DD-{short-description}.{ext}` (e.g., `2026-04-08-weekly-plan.png`)
 
 ## Intent Detection
 
 1. **Thought vs Post**: Short content (under ~300 chars) with no explicit title → Thought. Long content or explicit title/description → Post. User keywords: "碎碎念/想法/thought" → Thought, "文章/博客/post/article" → Post.
 2. **Language**: Detect source language from content body. Chinese → source is `zh`. English → source is `en`.
 3. **Bilingual (DEFAULT)**: Always publish both zh and en versions. Translate the content naturally — not word-for-word, but convey the same meaning and tone. User can opt out with: "只发中文", "只发英文", "don't translate".
+
+## Markdown Formatting Rules
+
+- **Ordered lists must have a space after the number**: `1. text` not `1.text`
+- **Bold**: `**text**` with no spaces inside
+- **Images**: always use `https://img.bryantchen.cc/blog/` URLs, never `/uploads/`
+- **Post body headings**: start from `##`, never use `#` (title is in frontmatter)
 
 ## Translation Guidelines
 
@@ -120,7 +163,7 @@ After both versions are published, reply with:
 - URLs for both languages:
   - `{site_url}/zh/thoughts` and `{site_url}/en/thoughts`
   - or `{site_url}/zh/posts/{slug}` and `{site_url}/en/posts/{slug}`
-- Note: "Vercel 约 30 秒后部署完成"
+- Note: "Cloudflare Pages 约 30 秒后部署完成"
 
 ## Commands Reference
 
@@ -190,7 +233,7 @@ Agent: [publishes zh version]
        ✅ 双语发布完成！
        🇨🇳 https://bryantchen.cc/zh/thoughts
        🇺🇸 https://bryantchen.cc/en/thoughts
-       Vercel 约 30 秒后部署完成
+       Cloudflare Pages 约 30 秒后部署完成
 ```
 
 ### Blog post (auto bilingual)
@@ -212,7 +255,7 @@ Agent: [publishes zh, translates, publishes en]
        ✅ 双语发布完成！
        🇨🇳 https://bryantchen.cc/zh/posts/my-first-month-indie
        🇺🇸 https://bryantchen.cc/en/posts/my-first-month-indie
-       Vercel 约 30 秒后部署完成
+       Cloudflare Pages 约 30 秒后部署完成
 ```
 
 ### Chinese only (opt out of translation)
